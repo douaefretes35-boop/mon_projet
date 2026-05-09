@@ -1,11 +1,8 @@
 /* ===========================================================================
  * PROJET INDUSTRIEL — SYSTEME DE COLLISION POUR ESSAIM AUTONOME (UAV)
- * ===========================================================================
  * Module : Detection des deux drones les plus proches en 3D
- * Algorithme : Divide & Conquer (Plus Proche Paire de Points)
- * Complexite : O(n log n) — certifie pour N = 10 000
+ * Algorithme : Divide & Conquer — O(n log n) — N = 10 000
  * Contrainte : ARITHMETIQUE DES POINTEURS UNIQUEMENT (aucun crochet [])
- * ===========================================================================
  * Auteur : Ingenieur Systeme — Module de Securite Essaim
  * Date   : 2026
  * =========================================================================== */
@@ -17,83 +14,60 @@
 #include <string.h>
 #include <time.h>
 
-/* ===========================================================================
- * CONSTANTES DE CONFIGURATION INDUSTRIELLE
- * =========================================================================== */
-#define NB_DRONES        10000    /* Taille de l'essaim                          */
-#define ESPACE_MIN_METRES 0.5f   /* Seuil d'alerte collision (metres)           */
-#define BORDURE_X_MIN  -500.0f   /* Borne operationnelle X min (metres)         */
-#define BORDURE_X_MAX   500.0f   /* Borne operationnelle X max (metres)         */
-#define BORDURE_Y_MIN  -500.0f   /* Borne operationnelle Y min (metres)         */
-#define BORDURE_Y_MAX   500.0f   /* Borne operationnelle Y max (metres)         */
-#define BORDURE_Z_MIN     0.0f   /* Borne operationnelle Z min (metres/sol)     */
-#define BORDURE_Z_MAX   300.0f   /* Borne operationnelle Z max (metres/plafond) */
+/* --- Constantes de configuration --- */
+#define NB_DRONES         10000
+#define ESPACE_MIN_METRES  0.5f
+#define BORDURE_X_MIN   -500.0f
+#define BORDURE_X_MAX    500.0f
+#define BORDURE_Y_MIN   -500.0f
+#define BORDURE_Y_MAX    500.0f
+#define BORDURE_Z_MIN      0.0f
+#define BORDURE_Z_MAX    300.0f
 
-/* ===========================================================================
- * STRUCTURE HETEROGENE DU DRONE — Specification imposee par le cahier des charges
- * ===========================================================================
- * Layout memoire (sizeof(struct Drone) = 16 octets sur architecture 32/64 bits
- * standard avec alignement 4 octets) :
- *   Offset 0 : int  id   (4 octets)
- *   Offset 4 : float x   (4 octets)
- *   Offset 8 : float y   (4 octets)
- *   Offset 12: float z   (4 octets)
- * =========================================================================== */
+/* --- Structure Drone (16 octets, alignement 4) --- */
 struct Drone {
-    int   id;   /* Identifiant unique du drone dans l'essaim          */
-    float x;    /* Coordonnee spatiale X (metres)                     */
-    float y;    /* Coordonnee spatiale Y (metres)                     */
-    float z;    /* Coordonnee spatiale Z — altitude (metres)          */
+    int   id;
+    float x;
+    float y;
+    float z;
 };
 
-/* ===========================================================================
- * STRUCTURE DE RESULTAT — Paire la plus proche
- * =========================================================================== */
+/* --- Resultat : paire la plus proche --- */
 struct ResultatCollision {
-    struct Drone *d1;     /* Pointeur vers le premier drone (le plus proche)    */
-    struct Drone *d2;     /* Pointeur vers le second drone                      */
-    float         dist;   /* Distance euclidienne 3D entre les deux drones      */
+    struct Drone *d1;
+    struct Drone *d2;
+    float         dist;
 };
 
-/* ===========================================================================
- * PROTOTYPE DES FONCTIONS — Arithmetique des pointeurs uniquement
- * =========================================================================== */
-struct Drone  *allouerEntrepot(int n);
-void           initialiserEssaim(struct Drone *entrepot, int n);
-float          distanceEuclidienne3D(const struct Drone *a, const struct Drone *b);
+/* --- Prototypes --- */
+struct Drone            *allouerEntrepot(int n);
+void                     initialiserEssaim(struct Drone *entrepot, int n);
+float                    distanceEuclidienne3D(const struct Drone *a, const struct Drone *b);
 struct ResultatCollision chercherPlusProche(struct Drone *debut, int n);
 struct ResultatCollision recursifPlusProche(struct Drone **Px, struct Drone **Py, int n);
-struct ResultatCollision  minResultat(struct ResultatCollision a, struct ResultatCollision b);
-float          distanceStrip(struct Drone **strip, int tailleStrip, float delta,
-                             struct Drone **outA, struct Drone **outB);
-void           filtrerStrip(struct Drone **Py, int n, float midX, float delta,
-                            struct Drone **strip, int *outTaille);
-void           afficherResultat(struct ResultatCollision res);
-void           libererEntrepot(struct Drone *entrepot);
+struct ResultatCollision minResultat(struct ResultatCollision a, struct ResultatCollision b);
+float                    distanceStrip(struct Drone **strip, int tailleStrip, float delta,
+                                       struct Drone **outA, struct Drone **outB);
+void                     filtrerStrip(struct Drone **Py, int n, float midX, float delta,
+                                      struct Drone **strip, int *outTaille);
+void                     afficherResultat(struct ResultatCollision res);
+void                     libererEntrepot(struct Drone *entrepot);
 
-/* Comparateurs pour qsort */
 static int comparerX(const void *a, const void *b);
 static int comparerY(const void *a, const void *b);
-
-/* Fonctions auxiliaires de preparation */
 static struct Drone **construireTableauPointeursX(struct Drone *debut, int n);
 static struct Drone **construireTableauPointeursY(struct Drone *debut, int n);
 
-/* ===========================================================================
- * FONCTION PRINCIPALE — Point d'entree du systeme de securite
- * =========================================================================== */
+/* --- main --- */
 int main(void) {
     struct Drone *entrepot = NULL;
     struct ResultatCollision resultat;
 
-    /* ---------------------------------------------------------------
-     * PHASE 1 : ALLOCATION DYNAMIQUE — VERROUILLAGE DU TAS
-     * Un seul bloc continu de 10 000 structures Drone en memoire heap.
-     * --------------------------------------------------------------- */
     printf("=============================================================\n");
     printf(" SYSTEME DE COLLISION — ESSAIM AUTONOME UAV\n");
     printf("=============================================================\n\n");
 
+    /* PHASE 1 : Allocation */
     printf("[PHASE 1] Allocation de l'entrepot memoire (%d drones)...\n", NB_DRONES);
     entrepot = allouerEntrepot(NB_DRONES);
     if (entrepot == NULL) {
@@ -105,30 +79,22 @@ int main(void) {
     printf("  -> Taille totale : %zu octets\n",
            (size_t)(NB_DRONES * sizeof(struct Drone)));
 
-    /* ---------------------------------------------------------------
-     * PHASE 2 : INITIALISATION — SIMULATION DES DONNEES RADAR
-     * Generation de coordonnees 3D aleatoires dans l'espace operationnel.
-     * --------------------------------------------------------------- */
+    /* PHASE 2 : Initialisation */
     printf("\n[PHASE 2] Initialisation des positions radar...\n");
     initialiserEssaim(entrepot, NB_DRONES);
     printf("  -> %d drones initialises avec coordonnees 3D aleatoires.\n", NB_DRONES);
 
-    /* Affichage des 5 premiers drones pour verification (via pointeurs) */
     printf("  -> Exemple des 5 premieres positions (verification) :\n");
     {
         int k;
         for (k = 0; k < 5; k++) {
-            /* ARITHMETIQUE DES POINTEURS : *(entrepot + k) au lieu de entrepot[k] */
             struct Drone *dronePtr = entrepot + k;
             printf("     Drone #%d : (%.2f, %.2f, %.2f)\n",
                    dronePtr->id, dronePtr->x, dronePtr->y, dronePtr->z);
         }
     }
 
-    /* ---------------------------------------------------------------
-     * PHASE 3 : EXECUTION DE L'ALGORITHME OPTIMISE
-     * Chronometrage pour preuve de performance.
-     * --------------------------------------------------------------- */
+    /* PHASE 3 : Execution */
     printf("\n[PHASE 3] Recherche de la paire la plus proche (Divide & Conquer)...\n");
     {
         clock_t tDebut = clock();
@@ -138,9 +104,7 @@ int main(void) {
         printf("  -> Temps d'execution : %.3f ms\n", tempsMs);
     }
 
-    /* ---------------------------------------------------------------
-     * PHASE 4 : AFFICHAGE DU RESULTAT ET ALERTE SECURITE
-     * --------------------------------------------------------------- */
+    /* PHASE 4 : Resultat et alerte */
     printf("\n[PHASE 4] Resultat de l'analyse de collision :\n");
     afficherResultat(resultat);
 
@@ -153,9 +117,7 @@ int main(void) {
         printf("\n  [OK] Aucune collision imminente detectee.\n");
     }
 
-    /* ---------------------------------------------------------------
-     * PHASE 5 : LIBERATION DE LA RAM — NETTOYAGE DU TAS
-     * --------------------------------------------------------------- */
+    /* PHASE 5 : Liberation memoire */
     printf("\n[PHASE 5] Liberation de l'entrepot memoire...\n");
     libererEntrepot(entrepot);
     printf("  -> Memoire liberee. Systeme en securite.\n");
@@ -167,13 +129,7 @@ int main(void) {
     return EXIT_SUCCESS;
 }
 
-/* ===========================================================================
- * allouerEntrepot — Allocation dynamique d'un bloc continu de N drones
- * ---------------------------------------------------------------------------
- * Retourne un pointeur sur le premier element du tableau continu.
- * Utilise calloc pour zero-initialiser (securite memoire).
- * Verrouillage du tas : un seul malloc/calloc pour tout l'essaim.
- * =========================================================================== */
+/* --- allouerEntrepot --- */
 struct Drone *allouerEntrepot(int n) {
     struct Drone *ptr = (struct Drone *)calloc((size_t)n, sizeof(struct Drone));
     if (ptr == NULL) {
@@ -182,13 +138,7 @@ struct Drone *allouerEntrepot(int n) {
     return ptr;
 }
 
-/* ===========================================================================
- * initialiserEssaim — Generation des coordonnees radar pour chaque drone
- * ---------------------------------------------------------------------------
- * Navigation par arithmetique de pointeurs :
- *   *(entrepot + i) remplace entrepot[i]
- * Les coordonnees sont generees aleatoirement dans les bornes operationnelles.
- * =========================================================================== */
+/* --- initialiserEssaim --- */
 void initialiserEssaim(struct Drone *entrepot, int n) {
     int i;
     srand((unsigned int)time(NULL));
@@ -197,7 +147,6 @@ void initialiserEssaim(struct Drone *entrepot, int n) {
         struct Drone *courant = entrepot + i;
 
         courant->id = i + 1;
-
         courant->x = BORDURE_X_MIN + (float)rand() / (float)RAND_MAX
                      * (BORDURE_X_MAX - BORDURE_X_MIN);
         courant->y = BORDURE_Y_MIN + (float)rand() / (float)RAND_MAX
@@ -207,11 +156,7 @@ void initialiserEssaim(struct Drone *entrepot, int n) {
     }
 }
 
-/* ===========================================================================
- * distanceEuclidienne3D — Calcul de la distance entre deux drones en 3D
- * ---------------------------------------------------------------------------
- * Formule : sqrt((x2-x1)^2 + (y2-y1)^2 + (z2-z1)^2)
- * =========================================================================== */
+/* --- distanceEuclidienne3D : sqrt((x2-x1)^2 + (y2-y1)^2 + (z2-z1)^2) --- */
 float distanceEuclidienne3D(const struct Drone *a, const struct Drone *b) {
     float dx = b->x - a->x;
     float dy = b->y - a->y;
@@ -219,9 +164,7 @@ float distanceEuclidienne3D(const struct Drone *a, const struct Drone *b) {
     return sqrtf(dx * dx + dy * dy + dz * dz);
 }
 
-/* ===========================================================================
- * minResultat — Retourne le resultat avec la distance minimale
- * =========================================================================== */
+/* --- minResultat --- */
 struct ResultatCollision minResultat(struct ResultatCollision a, struct ResultatCollision b) {
     if (a.dist <= b.dist) {
         return a;
@@ -229,9 +172,7 @@ struct ResultatCollision minResultat(struct ResultatCollision a, struct Resultat
     return b;
 }
 
-/* ===========================================================================
- * COMPARATEURS POUR qsort
- * =========================================================================== */
+/* --- Comparateurs qsort --- */
 static int comparerX(const void *a, const void *b) {
     const struct Drone *da = *(const struct Drone **)a;
     const struct Drone *db = *(const struct Drone **)b;
@@ -250,9 +191,7 @@ static int comparerY(const void *a, const void *b) {
     return 0;
 }
 
-/* ===========================================================================
- * construireTableauPointeursX — Cree un tableau de pointeurs tries par X
- * =========================================================================== */
+/* --- construireTableauPointeursX --- */
 static struct Drone **construireTableauPointeursX(struct Drone *debut, int n) {
     int i;
     struct Drone **tableau = (struct Drone **)malloc((size_t)n * sizeof(struct Drone *));
@@ -266,9 +205,7 @@ static struct Drone **construireTableauPointeursX(struct Drone *debut, int n) {
     return tableau;
 }
 
-/* ===========================================================================
- * construireTableauPointeursY — Cree un tableau de pointeurs tries par Y
- * =========================================================================== */
+/* --- construireTableauPointeursY --- */
 static struct Drone **construireTableauPointeursY(struct Drone *debut, int n) {
     int i;
     struct Drone **tableau = (struct Drone **)malloc((size_t)n * sizeof(struct Drone *));
@@ -282,11 +219,7 @@ static struct Drone **construireTableauPointeursY(struct Drone *debut, int n) {
     return tableau;
 }
 
-/* ===========================================================================
- * filtrerStrip — Selectionne les points dans la bande centrale
- * ---------------------------------------------------------------------------
- * Filtrer les drones dont la distance X au plan median est < delta.
- * =========================================================================== */
+/* --- filtrerStrip : drones dont |x - midX| < delta --- */
 void filtrerStrip(struct Drone **Py, int n, float midX, float delta,
                   struct Drone **strip, int *outTaille) {
     int i;
@@ -303,13 +236,7 @@ void filtrerStrip(struct Drone **Py, int n, float midX, float delta,
     *outTaille = count;
 }
 
-/* ===========================================================================
- * distanceStrip — Recherche la paire la plus proche dans la bande strip
- * ---------------------------------------------------------------------------
- * Optimisation : chaque point n'est compare qu'aux points suivants
- * tant que (y_j - y_i) < delta ET (z_j - z_i) < delta.
- * Borne constante (~15 points) garantissant O(n) pour cette phase.
- * =========================================================================== */
+/* --- distanceStrip : paire la plus proche dans la bande — O(n) --- */
 float distanceStrip(struct Drone **strip, int tailleStrip, float delta,
                     struct Drone **outA, struct Drone **outB) {
     int i, j;
@@ -324,12 +251,16 @@ float distanceStrip(struct Drone **strip, int tailleStrip, float delta,
 
             float dy = pj->y - pi->y;
             if (dy < 0.0f) dy = -dy;
+            /* Rupture valide uniquement si strip est trie par Y.
+               Sans ce tri, la condition d'arret est incorrecte. */
             if (dy >= minDist) {
                 break;
             }
 
             float dz = pj->z - pi->z;
             if (dz < 0.0f) dz = -dz;
+            /* On saute sur dz >= delta mais on ne sort pas de la boucle :
+               un drone plus loin en Z peut avoir un voisin Y proche. */
             if (dz >= minDist) {
                 continue;
             }
@@ -345,22 +276,13 @@ float distanceStrip(struct Drone **strip, int tailleStrip, float delta,
     return minDist;
 }
 
-/* ===========================================================================
- * recursifPlusProche — Coeur de l'algorithme Divide & Conquer
- * ---------------------------------------------------------------------------
- * Px : tableau de pointeurs tries par X (pour la division)
- * Py : tableau de pointeurs tries par Y (pour la strip)
- * n  : nombre de drones dans le sous-probleme courant
- *
- * Recurrence : T(n) = 2*T(n/2) + O(n) => T(n) = O(n log n)
- * =========================================================================== */
+/* --- recursifPlusProche : T(n) = 2*T(n/2) + O(n) => O(n log n) --- */
 struct ResultatCollision recursifPlusProche(struct Drone **Px, struct Drone **Py, int n) {
     struct ResultatCollision resultat;
     resultat.d1 = NULL;
     resultat.d2 = NULL;
     resultat.dist = FLT_MAX;
 
-    /* ---- CAS DE BASE : Force brute pour petits ensembles ---- */
     if (n <= 3) {
         int i, j;
         for (i = 0; i < n; i++) {
@@ -378,12 +300,10 @@ struct ResultatCollision recursifPlusProche(struct Drone **Px, struct Drone **Py
         return resultat;
     }
 
-    /* ---- PHASE DE DIVISION ---- */
     int mid = n / 2;
     struct Drone *midPoint = *(Px + mid);
     float midX = midPoint->x;
 
-    /* Construction des sous-tableaux gauche et droit pour Px */
     struct Drone **PxGauche = (struct Drone **)malloc((size_t)mid * sizeof(struct Drone *));
     struct Drone **PxDroit  = (struct Drone **)malloc((size_t)(n - mid) * sizeof(struct Drone *));
 
@@ -403,7 +323,6 @@ struct ResultatCollision recursifPlusProche(struct Drone **Px, struct Drone **Py
         }
     }
 
-    /* Construction des sous-tableaux gauche et droit pour Py */
     struct Drone **PyGauche = (struct Drone **)malloc((size_t)mid * sizeof(struct Drone *));
     struct Drone **PyDroit  = (struct Drone **)malloc((size_t)(n - mid) * sizeof(struct Drone *));
 
@@ -427,6 +346,8 @@ struct ResultatCollision recursifPlusProche(struct Drone **Px, struct Drone **Py
                 *(PyDroit + dIdx) = p;
                 dIdx++;
             } else {
+                /* ATTENTION : si gIdx et dIdx sont tous deux pleins, le drone est ignore.
+                   Cas theoriquement impossible si Px et Py contiennent exactement les memes elements. */
                 if (gIdx < mid) {
                     *(PyGauche + gIdx) = p;
                     gIdx++;
@@ -435,14 +356,12 @@ struct ResultatCollision recursifPlusProche(struct Drone **Px, struct Drone **Py
         }
     }
 
-    /* ---- PHASE DE CONQUETE RECURSIVE ---- */
     struct ResultatCollision resGauche = recursifPlusProche(PxGauche, PyGauche, mid);
     struct ResultatCollision resDroit  = recursifPlusProche(PxDroit, PyDroit, n - mid);
 
     resultat = minResultat(resGauche, resDroit);
     float delta = resultat.dist;
 
-    /* ---- PHASE DE FUSION (MERGE) — Verification de la bande strip ---- */
     struct Drone **strip = (struct Drone **)malloc((size_t)n * sizeof(struct Drone *));
     int tailleStrip = 0;
 
@@ -464,7 +383,6 @@ struct ResultatCollision recursifPlusProche(struct Drone **Px, struct Drone **Py
         free(strip);
     }
 
-    /* Liberation de la memoire auxiliaire */
     free(PxGauche);
     free(PxDroit);
     free(PyGauche);
@@ -473,9 +391,7 @@ struct ResultatCollision recursifPlusProche(struct Drone **Px, struct Drone **Py
     return resultat;
 }
 
-/* ===========================================================================
- * chercherPlusProche — Fonction publique d'entree de l'algorithme
- * =========================================================================== */
+/* --- chercherPlusProche : point d'entree public --- */
 struct ResultatCollision chercherPlusProche(struct Drone *debut, int n) {
     struct ResultatCollision resultat;
     struct Drone **Px = NULL;
@@ -484,6 +400,8 @@ struct ResultatCollision chercherPlusProche(struct Drone *debut, int n) {
     Px = construireTableauPointeursX(debut, n);
     Py = construireTableauPointeursY(debut, n);
 
+    /* Si Px est NULL apres malloc mais Py non (ou inverse),
+       free(NULL) est no-op, donc pas de double-free. */
     if (Px == NULL || Py == NULL) {
         resultat.d1 = NULL;
         resultat.d2 = NULL;
@@ -501,9 +419,7 @@ struct ResultatCollision chercherPlusProche(struct Drone *debut, int n) {
     return resultat;
 }
 
-/* ===========================================================================
- * afficherResultat — Affichage formate du resultat de detection
- * =========================================================================== */
+/* --- afficherResultat --- */
 void afficherResultat(struct ResultatCollision res) {
     if (res.d1 == NULL || res.d2 == NULL) {
         printf("  [ERREUR] Aucun resultat disponible.\n");
@@ -516,11 +432,10 @@ void afficherResultat(struct ResultatCollision res) {
     printf("  Distance euclidienne 3D : %.6f metres\n", res.dist);
 }
 
-/* ===========================================================================
- * libererEntrepot — Liberation securisee de la memoire dynamique
- * =========================================================================== */
+/* --- libererEntrepot --- */
 void libererEntrepot(struct Drone *entrepot) {
     if (entrepot != NULL) {
         free(entrepot);
     }
 }
+
